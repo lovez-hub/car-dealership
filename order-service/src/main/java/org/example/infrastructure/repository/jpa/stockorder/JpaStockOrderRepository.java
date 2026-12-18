@@ -34,6 +34,11 @@ public class JpaStockOrderRepository implements StockOrderRepository {
     }
 
     @Override
+    public Optional<StockOrder> findForUpdate(UUID id) {
+        return stockOrderDao.findForUpdate(id).map(mapper::toDomain);
+    }
+
+    @Override
     public List<StockOrder> findAll() {
         return stockOrderDao.findAllByRemovedFalse().stream().map(mapper::toDomain).toList();
     }

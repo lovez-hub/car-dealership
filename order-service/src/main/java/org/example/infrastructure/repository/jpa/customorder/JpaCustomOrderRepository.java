@@ -54,6 +54,11 @@ public class JpaCustomOrderRepository implements CustomOrderRepository {
     }
 
     @Override
+    public Optional<CustomOrder> findForUpdate(UUID id) {
+        return customOrderDao.findForUpdate(id).map(orderMapper::toDomain);
+    }
+
+    @Override
     public List<CustomOrder> findAll() {
         return customOrderDao.findAllByRemovedFalse().stream().map(orderMapper::toDomain).toList();
     }

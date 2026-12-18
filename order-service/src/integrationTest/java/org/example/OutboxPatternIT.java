@@ -16,6 +16,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Import(OutboxPatternIT.TestKafkaConsumer.class)
 class OutboxPatternIT extends BaseIT {
@@ -38,14 +39,15 @@ class OutboxPatternIT extends BaseIT {
 
         outboxEventSaver.save(orderId, "ORDER_SENT_FOR_APPROVAL", event, "trace-1");
 
-        assertThat(outboxEventDao.findTop100ByProcessedAtIsNullOrderByCreatedAtAsc()).hasSize(1);
+        assertThat(outboxEventDao.findAll()).extracting("aggregateId").contains(orderId);
 
         ConsumerRecord<String, String> record = testConsumer.records.poll(15, TimeUnit.SECONDS);
 
         assertThat(record).isNotNull();
         assertThat(record.key()).isEqualTo(orderId.toString());
         assertThat(record.value()).contains(orderId.toString());
-        assertThat(outboxEventDao.findTop100ByProcessedAtIsNullOrderByCreatedAtAsc()).isEmpty();
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() ->
+                assertThat(outboxEventDao.findTop100ByProcessedAtIsNullOrderByCreatedAtAsc()).isEmpty());
     }
 
     @Component

@@ -38,7 +38,10 @@ public class DefaultStockOrderService implements StockOrderService {
     @Override
     @Transactional
     public void changeOrderStatus(UUID orderId, StockOrderStatus newStatus) {
-        StockOrder order = getOrderById(orderId);
+        StockOrder order = getForUpdate(orderId);
+        if (newStatus == StockOrderStatus.PAID && order.getStatus() == StockOrderStatus.PAID) {
+            return;
+        }
         order.changeStatus(newStatus);
         stockOrderRepository.save(order);
 
@@ -54,10 +57,16 @@ public class DefaultStockOrderService implements StockOrderService {
     }
 
     @Override
+    @Transactional
     public void cancelOrder(UUID orderId) {
-        StockOrder order = getOrderById(orderId);
+        StockOrder order = getForUpdate(orderId);
         order.changeStatus(StockOrderStatus.CANCELLED);
         stockOrderRepository.save(order);
+    }
+
+    private StockOrder getForUpdate(UUID id) {
+        return stockOrderRepository.findForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Stock order not found: " + id));
     }
 
     @Override

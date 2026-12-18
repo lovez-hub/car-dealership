@@ -11,8 +11,9 @@ import org.example.domain.repository.CarModelRepository;
 import org.example.domain.repository.CarRepository;
 import org.example.infrastructure.messaging.event.OrderAssemblyResultEvent;
 import org.example.infrastructure.messaging.event.OrderSentForApprovalEvent;
+import org.example.infrastructure.persistence.entity.outbox.AssemblyResultRow;
+import org.example.infrastructure.repository.jpa.outbox.AssemblyResultDao;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,12 +26,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AssemblyOrderConsumer {
 
-    private static final String RESULT_TOPIC = "order.assembly-result";
-
     private final AssemblyOrderRepository assemblyOrderRepository;
     private final CarRepository carRepository;
     private final CarModelRepository carModelRepository;
-    private final KafkaTemplate<String, OrderAssemblyResultEvent> kafkaTemplate;
+    private final AssemblyResultDao results;
     private final ObjectMapper objectMapper;
 
     @Transactional
@@ -42,50 +41,29 @@ public class AssemblyOrderConsumer {
         log.info("Received order for approval: orderId={} type={} traceId={}",
                 event.orderId(), event.orderType(), event.traceId());
 
-        if (assemblyOrderRepository.findBySourceOrderId(event.orderId()).isPresent()) {
-            log.warn("Duplicate event for orderId={}, skipping", event.orderId());
+        if (results.existsById(event.orderId()) ||
+                assemblyOrderRepository.findBySourceOrderId(event.orderId()).isPresent()) {
             return;
         }
 
-        try {
-            AssemblyOrderType type = AssemblyOrderType.valueOf(event.orderType());
-
-            if (type == AssemblyOrderType.STOCK) {
-                if (event.carId() == null || carRepository.findById(event.carId()).isEmpty()) {
-                    log.warn("Car not found in storage for orderId={} carId={}", event.orderId(), event.carId());
-                    reject(event, "Car not found in storage: " + event.carId());
-                    return;
-                }
-            } else {
-                if (event.carModelId() == null || carModelRepository.findById(event.carModelId()).isEmpty()) {
-                    log.warn("CarModel not found in storage for orderId={} carModelId={}", event.orderId(), event.carModelId());
-                    reject(event, "CarModel not found in storage: " + event.carModelId());
-                    return;
-                }
+        AssemblyOrderType type = AssemblyOrderType.valueOf(event.orderType());
+        if (type == AssemblyOrderType.STOCK) {
+            if (event.carId() == null || carRepository.findById(event.carId()).isEmpty()) {
+                recordResult(event, false, "Car not found in storage: " + event.carId());
+                return;
             }
-
-            AssemblyOrder order = new AssemblyOrder(
-                    UUID.randomUUID(),
-                    event.orderId(),
-                    type,
-                    event.carId(),
-                    event.carModelId(),
-                    Set.of()
-            );
-            assemblyOrderRepository.save(order);
-
-            kafkaTemplate.send(RESULT_TOPIC, event.orderId().toString(),
-                    new OrderAssemblyResultEvent(event.orderId(), event.orderType(), true, "Assembly order created", event.traceId()));
-            log.info("Assembly order created and result published for orderId={}", event.orderId());
-
-        } catch (Exception e) {
-            log.error("Failed to process order for approval orderId={}: {}", event.orderId(), e.getMessage());
-            reject(event, e.getMessage());
+        } else if (event.carModelId() == null || carModelRepository.findById(event.carModelId()).isEmpty()) {
+            recordResult(event, false, "CarModel not found in storage: " + event.carModelId());
+            return;
         }
+
+        assemblyOrderRepository.save(new AssemblyOrder(
+                UUID.randomUUID(), event.orderId(), type, event.carId(), event.carModelId(), Set.of()));
+        recordResult(event, true, "Assembly order created");
     }
 
-    private void reject(OrderSentForApprovalEvent event, String reason) {
-        kafkaTemplate.send(RESULT_TOPIC, event.orderId().toString(),
-                new OrderAssemblyResultEvent(event.orderId(), event.orderType(), false, reason, event.traceId()));
+    private void recordResult(OrderSentForApprovalEvent event, boolean approved, String reason) {
+        results.save(new AssemblyResultRow(new OrderAssemblyResultEvent(
+                event.orderId(), event.orderType(), approved, reason, event.traceId())));
     }
 }

@@ -11,6 +11,8 @@ public interface StockOrderRepository {
 
     Optional<StockOrder> findById(UUID id);
 
+    Optional<StockOrder> findForUpdate(UUID id);
+
     List<StockOrder> findAll();
 
     List<StockOrder> findByClientId(UUID clientId);

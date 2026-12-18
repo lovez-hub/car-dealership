@@ -38,11 +38,6 @@ configure(subprojects.findAll { it.name != 'contracts' }) {
         testImplementation 'org.springframework.boot:spring-boot-starter-test'
     }
 
-    configurations {
-        integrationTestImplementation.extendsFrom testImplementation
-        integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
-    }
-
     sourceSets {
         integrationTest {
             java.srcDir file('src/integrationTest/java')
@@ -50,6 +45,11 @@ configure(subprojects.findAll { it.name != 'contracts' }) {
             compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
             runtimeClasspath += output + compileClasspath
         }
+    }
+
+    configurations {
+        integrationTestImplementation.extendsFrom testImplementation
+        integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
     }
 
     idea {

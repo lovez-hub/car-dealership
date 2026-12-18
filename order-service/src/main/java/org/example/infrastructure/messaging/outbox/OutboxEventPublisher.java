@@ -2,7 +2,6 @@ package org.example.infrastructure.messaging.outbox;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.example.infrastructure.persistence.entity.outbox.OutboxEventJpaEntity;
 import org.example.infrastructure.repository.jpa.outbox.OutboxEventDao;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -10,7 +9,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Slf4j
 @Component
@@ -25,19 +26,19 @@ public class OutboxEventPublisher {
     @Scheduled(fixedDelay = 5000)
     @Transactional
     public void publishPendingEvents() {
-        List<OutboxEventJpaEntity> pending = outboxEventDao
-                .findTop100ByProcessedAtIsNullOrderByCreatedAtAsc();
-
-        for (OutboxEventJpaEntity event : pending) {
+        for (var event : outboxEventDao.lockPending()) {
             try {
                 kafkaTemplate.send(TOPIC_ORDER_SENT_FOR_APPROVAL,
-                        event.getAggregateId().toString(),
-                        event.getPayload());
+                                event.getAggregateId().toString(), event.getPayload())
+                        .get(10, TimeUnit.SECONDS);
                 event.setProcessedAt(Instant.now());
-                outboxEventDao.save(event);
                 log.info("Published outbox event {} traceId={}", event.getId(), event.getTraceId());
-            } catch (Exception e) {
-                log.error("Failed to publish outbox event {}: {}", event.getId(), e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (ExecutionException | TimeoutException e) {
+                log.warn("Outbox event pending id={}", event.getId(), e);
+                return;
             }
         }
     }

@@ -13,6 +13,7 @@ import org.example.domain.model.valueobject.EngineSpec;
 import org.example.domain.model.valueobject.Money;
 import org.example.domain.repository.CarModelRepository;
 import org.example.domain.repository.CarRepository;
+import org.example.infrastructure.messaging.consumer.AssemblyOrderConsumer;
 import org.example.infrastructure.messaging.event.OrderAssemblyResultEvent;
 import org.example.infrastructure.messaging.event.OrderSentForApprovalEvent;
 import org.example.infrastructure.repository.jpa.assembly.AssemblyOrderDao;
@@ -22,6 +23,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -91,6 +93,50 @@ class AssemblyOrderConsumerIT extends BaseIT {
         assertThat(second).isNull();
 
         assertThat(assemblyOrderDao.findBySourceOrderId(orderId)).isPresent();
+    }
+
+    @Autowired
+    private AssemblyOrderConsumer consumer;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Test
+    void rolledBackAssemblyDoesNotPublishAndRetryCanSucceed() throws Exception {
+        UUID id = UUID.randomUUID();
+        var event = new OrderSentForApprovalEvent(id, "STOCK", seedCar().getId(), null, "rollback");
+        String payload = objectMapper.writeValueAsString(event);
+
+        transactions.executeWithoutResult(status -> {
+            consumer.handle(payload);
+            status.setRollbackOnly();
+        });
+
+        assertThat(assemblyOrderDao.findBySourceOrderId(id)).isEmpty();
+        assertThat(testResultConsumer.records.poll(2, TimeUnit.SECONDS)).isNull();
+        consumer.handle(payload);
+        var result = testResultConsumer.records.poll(15, TimeUnit.SECONDS);
+        assertThat(result).isNotNull();
+        assertThat(result.orderId()).isEqualTo(id);
+        assertThat(result.approved()).isTrue();
+        assertThat(assemblyOrderDao.findBySourceOrderId(id)).isPresent();
+    }
+
+    @Test
+    void rejectedOrderIsDeduplicatedAcrossRetries() throws Exception {
+        UUID id = UUID.randomUUID();
+        var event = new OrderSentForApprovalEvent(id, "STOCK", UUID.randomUUID(), null, "missing");
+        String payload = objectMapper.writeValueAsString(event);
+
+        consumer.handle(payload);
+        consumer.handle(payload);
+
+        var result = testResultConsumer.records.poll(15, TimeUnit.SECONDS);
+        assertThat(result).isNotNull();
+        assertThat(result.orderId()).isEqualTo(id);
+        assertThat(result.approved()).isFalse();
+        assertThat(testResultConsumer.records.poll(2, TimeUnit.SECONDS)).isNull();
+        assertThat(assemblyOrderDao.findBySourceOrderId(id)).isEmpty();
     }
 
     private CarModel seedModel() {

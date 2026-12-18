@@ -11,4 +11,26 @@
     <include file="db/changelog/v3/003-seed-data.sql" relativeToChangelogFile="false"/>
     <include file="db/changelog/v4/004-create-assembly-order.sql" relativeToChangelogFile="false"/>
 
+    <changeSet id="assembly-result-outbox" author="lovez-hub">
+        <createTable tableName="assembly_results">
+            <column name="order_id" type="uuid">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="payload" type="jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false"/>
+            </column>
+            <column name="processed_at" type="timestamptz"/>
+            <column name="version" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="assembly_results" indexName="idx_pending_assembly_results">
+            <column name="processed_at"/>
+            <column name="created_at"/>
+            <column name="order_id"/>
+        </createIndex>
+    </changeSet>
 </databaseChangeLog>

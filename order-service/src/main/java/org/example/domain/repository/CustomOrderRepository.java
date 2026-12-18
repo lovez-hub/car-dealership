@@ -11,6 +11,8 @@ public interface CustomOrderRepository {
 
     Optional<CustomOrder> findById(UUID id);
 
+    Optional<CustomOrder> findForUpdate(UUID id);
+
     List<CustomOrder> findAll();
 
     List<CustomOrder> findByClientId(UUID clientId);

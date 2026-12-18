@@ -44,7 +44,10 @@ public class DefaultCustomOrderService implements CustomOrderService {
     @Override
     @Transactional
     public void changeOrderStatus(UUID orderId, CustomOrderStatus newStatus) {
-        CustomOrder order = getOrderById(orderId);
+        CustomOrder order = getForUpdate(orderId);
+        if (newStatus == CustomOrderStatus.PAID && order.getStatus() == CustomOrderStatus.PAID) {
+            return;
+        }
         order.changeStatus(newStatus);
         customOrderRepository.save(order);
 
@@ -60,10 +63,16 @@ public class DefaultCustomOrderService implements CustomOrderService {
     }
 
     @Override
+    @Transactional
     public void cancelOrder(UUID orderId) {
-        CustomOrder order = getOrderById(orderId);
+        CustomOrder order = getForUpdate(orderId);
         order.changeStatus(CustomOrderStatus.CANCELLED);
         customOrderRepository.save(order);
+    }
+
+    private CustomOrder getForUpdate(UUID id) {
+        return customOrderRepository.findForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Custom order not found: " + id));
     }
 
     @Override

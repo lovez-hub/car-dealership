@@ -2,55 +2,52 @@ package org.example.infrastructure.messaging.consumer;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.example.application.service.order.CustomOrderService;
-import org.example.application.service.order.StockOrderService;
+import org.example.domain.exceptions.EntityNotFoundException;
 import org.example.domain.model.order.CustomOrderStatus;
 import org.example.domain.model.order.StockOrderStatus;
+import org.example.domain.repository.CustomOrderRepository;
+import org.example.domain.repository.StockOrderRepository;
 import org.example.infrastructure.messaging.event.OrderAssemblyResultEvent;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AssemblyResultConsumer {
+    private final StockOrderRepository stockOrders;
+    private final CustomOrderRepository customOrders;
 
-    private final StockOrderService stockOrderService;
-    private final CustomOrderService customOrderService;
-
+    @Transactional
     @KafkaListener(topics = "order.assembly-result", groupId = "order-service")
     public void handle(@Payload OrderAssemblyResultEvent event) {
-        log.info("Received assembly result for orderId={} approved={} traceId={}",
-                event.orderId(), event.approved(), event.traceId());
+        if (!event.approved()) {
+            log.warn("Assembly rejected, manual review required for orderId={} traceId={}",
+                    event.orderId(), event.traceId());
+            return;
+        }
 
-        SecurityContextHolder.getContext().setAuthentication(
-            new UsernamePasswordAuthenticationToken("kafka-system", null,
-                List.of(new SimpleGrantedAuthority("ROLE_MANAGER"),
-                        new SimpleGrantedAuthority("ROLE_ADMIN")))
-        );
-        try {
-            if ("STOCK".equals(event.orderType())) {
-                StockOrderStatus next = event.approved()
-                        ? StockOrderStatus.CAR_READY
-                        : StockOrderStatus.CANCELLED;
-                stockOrderService.changeOrderStatus(event.orderId(), next);
-            } else {
-                if (event.approved()) {
-                    customOrderService.changeOrderStatus(event.orderId(), CustomOrderStatus.AWAITING_DELIVERY);
-                } else {
-                    log.warn("Assembly rejected for custom orderId={}, manual intervention required", event.orderId());
+        var id = event.orderId();
+        switch (event.orderType()) {
+            case "STOCK" -> {
+                var order = stockOrders.findForUpdate(id)
+                        .orElseThrow(() -> new EntityNotFoundException("Stock order not found: " + id));
+                if (order.getStatus() == StockOrderStatus.PAID) {
+                    order.changeStatus(StockOrderStatus.CAR_READY);
+                    stockOrders.save(order);
                 }
             }
-        } catch (Exception e) {
-            log.error("Failed to process assembly result for orderId={}: {}", event.orderId(), e.getMessage());
-        } finally {
-            SecurityContextHolder.clearContext();
+            case "CUSTOM" -> {
+                var order = customOrders.findForUpdate(id)
+                        .orElseThrow(() -> new EntityNotFoundException("Custom order not found: " + id));
+                if (order.getStatus() == CustomOrderStatus.PAID) {
+                    order.changeStatus(CustomOrderStatus.AWAITING_DELIVERY);
+                    customOrders.save(order);
+                }
+            }
+            default -> throw new IllegalArgumentException("Invalid order type");
         }
     }
 }
