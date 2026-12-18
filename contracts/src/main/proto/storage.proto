@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package org.example.storage.grpc;
+
+option java_multiple_files = true;
+option java_package = "org.example.storage.grpc";
+option java_outer_classname = "StorageProto";
+
+service StorageCarService {
+  rpc ListAvailableCars (ListAvailableCarsRequest) returns (ListAvailableCarsResponse);
+  rpc GetCarById        (GetCarByIdRequest)        returns (CarMessage);
+}
+
+message ListAvailableCarsRequest {}
+
+message ListAvailableCarsResponse {
+  repeated CarMessage cars = 1;
+}
+
+message GetCarByIdRequest {
+  string id = 1;
+}
+
+message CarMessage {
+  string id                = 1;
+  string model_id          = 2;
+  string brand             = 3;
+  string model_name        = 4;
+  string color             = 5;
+  string body_type         = 6;
+  string transmission_type = 7;
+  string drive_type        = 8;
+  int32  power             = 9;
+  double volume            = 10;
+  string fuel_type         = 11;
+  string price             = 12;
+  bool   available         = 13;
+  bool   for_test_drive    = 14;
+}

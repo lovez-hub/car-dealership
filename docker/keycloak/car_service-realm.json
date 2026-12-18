@@ -1,0 +1,92 @@
+{
+  "id": "car_service",
+  "realm": "car_service",
+  "displayName": "Car Service",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "roles": {
+    "realm": [
+      { "name": "USER",           "composite": false },
+      { "name": "MANAGER",        "composite": false },
+      { "name": "WAREHOUSE_ADMIN","composite": false },
+      { "name": "ADMIN",          "composite": false }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "car-service-client",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-demo-car-service",
+      "redirectUris": ["*"],
+      "webOrigins": ["*"],
+      "publicClient": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "realm roles mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ivan",
+      "email": "demo1@example.com",
+      "firstName": "Ivan",
+      "lastName": "Petrov",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "123", "temporary": false }],
+      "realmRoles": ["USER"]
+    },
+    {
+      "username": "anna",
+      "email": "demo2@example.com",
+      "firstName": "Anna",
+      "lastName": "Manager",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "123", "temporary": false }],
+      "realmRoles": ["MANAGER"]
+    },
+    {
+      "username": "oleg",
+      "email": "demo3@example.com",
+      "firstName": "Oleg",
+      "lastName": "Warehouse",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "123", "temporary": false }],
+      "realmRoles": ["WAREHOUSE_ADMIN"]
+    },
+    {
+      "username": "admin",
+      "email": "demo4@example.com",
+      "firstName": "Admin",
+      "lastName": "Admin",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "123", "temporary": false }],
+      "realmRoles": ["ADMIN", "USER", "MANAGER", "WAREHOUSE_ADMIN"]
+    }
+  ]
+}
